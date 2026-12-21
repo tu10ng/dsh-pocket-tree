@@ -4,19 +4,44 @@ window.__ModuleLoader__.load({
     const {createElement: h, Fragment, useRef, useState, useLayoutEffect, useEffect} = require('react')
     const key = 'dsh-pocket-tree.v1'
     const panel = 'pocket-tree'
+    const fontKey = 'dsh-pocket-tree.font-size'
+    function useFontSize(root){
+      const [size,setSize]=useState(()=>{
+        try {
+          const saved=Number(localStorage.getItem(fontKey))
+          if(Number.isInteger(saved)&&saved>=12&&saved<=32)return saved
+        } catch {}
+        return 16
+      })
+      useEffect(()=>{
+        const panelEl=root.current
+        function zoom(e){
+          if(!e.ctrlKey||!e.deltaY)return
+          e.preventDefault()
+          e.stopPropagation()
+          setSize(current=>Math.max(12,Math.min(32,current-Math.sign(e.deltaY))))
+        }
+        panelEl.addEventListener('wheel',zoom,{passive:false})
+        return ()=>panelEl.removeEventListener('wheel',zoom)
+      },[root])
+      useEffect(()=>{
+        try {localStorage.setItem(fontKey,String(size))} catch {}
+      },[size])
+      return size
+    }
     const css = `
-      .pocket-tree {display:flex;flex-direction:column;box-sizing:border-box;flex:1;min-height:0;height:100%;min-width:0;width:100%;padding:12px clamp(12px,3vw,44px);font-size:14px;line-height:20px;font-family:inherit;color:var(--dsw-alias-label-primary,inherit);--soft:color-mix(in srgb,currentColor 6%,transparent);--blue:var(--dsw-alias-state-business-primary,#477aff)}
+      .pocket-tree {display:flex;flex-direction:column;box-sizing:border-box;flex:1;min-height:0;height:100%;min-width:0;width:100%;padding:12px clamp(12px,3vw,44px);line-height:1.45;font-family:inherit;color:var(--dsw-alias-label-primary,inherit);--soft:color-mix(in srgb,currentColor 6%,transparent);--blue:var(--dsw-alias-state-business-primary,#477aff)}
       .pocket-tree button {display:flex;align-items:center;justify-content:center;flex:none;height:22px;width:20px;border:0;padding:0;margin:0;background:none;border-radius:5px;color:inherit;cursor:pointer;font:inherit}
       .pocket-tree button:hover {background:var(--soft)}
       .pocket-tree header,.pt-row {display:flex;align-items:center;border-radius:5px;position:relative}
-      .pocket-tree header {padding:8px 5px 12px;gap:8px;font-size:16px;font-weight:500}
+      .pocket-tree header {padding:8px 5px 12px;gap:8px;font-size:1.125em;font-weight:500}
       .pocket-tree header button {margin-left:auto;width:28px;height:28px}
       .pt-scroll {overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;padding-bottom:24px}
       .pt-group {margin-left:14px;border-left:1px solid var(--dsw-alias-border-l3,var(--soft));padding-left:17px}
       .pt-row {min-width:145px;padding:4px 3px;align-items:flex-start}
       .pt-row:hover,.pt-row:focus-within {background:var(--soft)}
       .pt-row:focus-within:before {content:'';position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--blue)}
-      .pt-row textarea {display:block;flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;outline:none;box-shadow:none;color:inherit;background:transparent;font:inherit;font-size:14px;line-height:20px;padding:1px 2px;margin:0;overflow:hidden;field-sizing:content;min-height:22px;user-select:text}
+      .pt-row textarea {display:block;flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;outline:none;box-shadow:none;color:inherit;background:transparent;font:inherit;line-height:1.45;padding:1px 2px;margin:0;overflow:hidden;field-sizing:content;min-height:22px;user-select:text}
       .pt-row textarea::placeholder {color:var(--dsw-alias-label-caption,#999)}
       .pt-row.done textarea:not(:focus) {text-decoration:line-through}
       .pt-dot:after {content:'';width:6px;height:6px;box-sizing:border-box;background:var(--blue);border-radius:50%}
@@ -27,7 +52,8 @@ window.__ModuleLoader__.load({
       .pt-row.before {box-shadow:inset 0 2px var(--blue)}
       .pt-row.after {box-shadow:inset 0 -2px var(--blue)}
       .pt-row.inside {background:color-mix(in srgb,var(--blue) 13%,transparent)}
-      .pocket-tree .pt-empty {width:100%;height:32px;font-size:13px;gap:6px;color:var(--dsw-alias-label-secondary,#80848b)}
+      .pt-row button {height:calc(1.45em + 2px)}
+      .pocket-tree .pt-empty {width:100%;min-height:32px;height:auto;font-size:1em;gap:6px;color:var(--dsw-alias-label-secondary,#80848b)}
       @media(hover:none){.pt-row .pt-action{visibility:visible!important}}
     `
     const paths = {
@@ -86,7 +112,8 @@ window.__ModuleLoader__.load({
         input?.setSelectionRange?.(input.value.length,input.value.length)
         input?.scrollIntoView({block:'nearest'});focus.current=null
       },[data])
-      if (!data) return h('div',{className:'pocket-tree',role:'alert'},'无法读取本地任务树，未覆盖原数据。')
+      const fontSize=useFontSize(root)
+      if (!data) return h('div',{ref:root,className:'pocket-tree',role:'alert'},'无法读取本地任务树，未覆盖原数据。')
       function change(fn) {
         const next=structuredClone(data)
         fn(next)
@@ -164,7 +191,7 @@ window.__ModuleLoader__.load({
             button('删除','trash',()=>remove(n),{className:'pt-action pt-remove'})),
           kids&&!n.fold&&h('div',{className:'pt-group'},n.children.map(row)))
       }
-      return h('section',{ref:root,className:'pocket-tree',onKeyDown:keyDown,'aria-label':'任务树'},
+      return h('section',{ref:root,style:{fontSize},className:'pocket-tree',onKeyDown:keyDown,'aria-label':'任务树'},
         h('header',null,icon('tree'),'任务树',button('新建顶层任务 · Ctrl+Enter','plus',()=>add())),
         error&&h('div',{role:'alert'},'本地保存失败，请勿刷新页面。'),
         h('div',{className:'pt-scroll'},data.roots.length?data.roots.map(row):h('button',{className:'pt-empty',type:'button',onClick:()=>add()},icon('plus'),'添加第一项')))
