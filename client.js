@@ -139,6 +139,19 @@ window.__ModuleLoader__.load({
         if ((n.text||n.children.length)&&!window.confirm(`删除「${n.text.slice(0,36)||'空白任务'}」${n.children.length?'及全部子项':''}？`)) return
         change(d=>{const {list,index}=find(d.roots,n.id);list.splice(index,1)})
       }
+      function cancelBlank(e){
+        if(e.button!==0||e.target.closest('.pt-row,button,[role=alert]'))return
+        const active=e.currentTarget.ownerDocument.activeElement
+        if(!e.currentTarget.contains(active)||active.tagName!=='TEXTAREA'||active.value.trim())return
+        const id=active.closest('[data-node]').dataset.node
+        const {node}=find(data.roots,id)
+        if(!node.children.length&&!node.text.trim()){
+          change(d=>{
+            const {list,index}=find(d.roots,id)
+            list.splice(index,1)
+          })
+        }
+      }
       function keyDown(e){
         if(e.shiftKey||e.metaKey||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return
         const id=e.target.closest('[data-node]')?.dataset.node
@@ -191,7 +204,7 @@ window.__ModuleLoader__.load({
             button('删除','trash',()=>remove(n),{className:'pt-action pt-remove'})),
           kids&&!n.fold&&h('div',{className:'pt-group'},n.children.map(row)))
       }
-      return h('section',{ref:root,style:{fontSize},className:'pocket-tree',onKeyDown:keyDown,'aria-label':'任务树'},
+      return h('section',{ref:root,style:{fontSize},className:'pocket-tree',onMouseDown:cancelBlank,onKeyDown:keyDown,'aria-label':'任务树'},
         h('header',null,icon('tree'),'任务树',button('新建顶层任务 · Ctrl+Enter','plus',()=>add())),
         error&&h('div',{role:'alert'},'本地保存失败，请勿刷新页面。'),
         h('div',{className:'pt-scroll'},data.roots.length?data.roots.map(row):h('button',{className:'pt-empty',type:'button',onClick:()=>add()},icon('plus'),'添加第一项')))
