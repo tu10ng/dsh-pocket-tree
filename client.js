@@ -13,12 +13,12 @@ window.__ModuleLoader__.load({
       .pocket-tree header button {margin-left:auto;width:28px;height:28px}
       .pt-scroll {overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;padding-bottom:24px}
       .pt-group {margin-left:14px;border-left:1px solid var(--dsw-alias-border-l3,var(--soft));padding-left:17px}
-      .pt-row {min-width:145px;padding:4px 3px;align-items:flex-start;color:var(--dsw-alias-label-secondary,inherit)}
-      .pt-row:hover,.pt-row:focus-within {background:var(--soft);color:var(--dsw-alias-label-primary,inherit)}
+      .pt-row {min-width:145px;padding:4px 3px;align-items:flex-start}
+      .pt-row:hover,.pt-row:focus-within {background:var(--soft)}
       .pt-row:focus-within:before {content:'';position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--blue)}
       .pt-row textarea {display:block;flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;outline:none;box-shadow:none;color:inherit;background:transparent;font:inherit;font-size:14px;line-height:20px;padding:1px 2px;margin:0;overflow:hidden;field-sizing:content;min-height:22px;user-select:text}
       .pt-row textarea::placeholder {color:var(--dsw-alias-label-caption,#999)}
-      .pt-row.done textarea:not(:focus) {opacity:.58;text-decoration:line-through}
+      .pt-row.done textarea:not(:focus) {text-decoration:line-through}
       .pt-dot:after {content:'';width:6px;height:6px;box-sizing:border-box;background:var(--blue);border-radius:50%}
       .done .pt-dot:after {background:#24c46b}
       .pocket-tree .pt-grip {cursor:grab;color:var(--dsw-alias-label-caption,#9298a0)}
@@ -81,8 +81,10 @@ window.__ModuleLoader__.load({
       },[error])
       useLayoutEffect(()=>{
         if (!focus.current) return
-        const input=root.current.querySelector(`[data-node="${focus.current}"] textarea`)
-        input?.focus();input?.scrollIntoView({block:'nearest'});focus.current=null
+        const input=root.current.querySelector(`[data-node="${focus.current}"] textarea`)||root.current.querySelector('.pt-empty')
+        input?.focus()
+        input?.setSelectionRange?.(input.value.length,input.value.length)
+        input?.scrollIntoView({block:'nearest'});focus.current=null
       },[data])
       if (!data) return h('div',{className:'pocket-tree',role:'alert'},'无法读取本地任务树，未覆盖原数据。')
       function change(fn) {
@@ -111,11 +113,24 @@ window.__ModuleLoader__.load({
         change(d=>{const {list,index}=find(d.roots,n.id);list.splice(index,1)})
       }
       function keyDown(e){
-        if(e.key!=='Enter'||e.shiftKey||e.metaKey||e.ctrlKey===e.altKey||e.nativeEvent.isComposing)return
+        if(e.shiftKey||e.metaKey||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return
         const id=e.target.closest('[data-node]')?.dataset.node
-        if(e.altKey&&!id)return
+        const editor=e.target.tagName==='TEXTAREA'
+        if(e.key==='Backspace'&&editor&&!e.ctrlKey&&!e.altKey&&!e.target.value.trim()){
+          e.preventDefault();e.stopPropagation()
+          if(e.repeat)return
+          const inputs=Array.from(root.current.querySelectorAll('.pt-row textarea'))
+          const previous=inputs[inputs.indexOf(e.target)-1]
+          change(d=>{
+            const {list,index,node}=find(d.roots,id)
+            list.splice(index,1,...node.children)
+            focus.current=previous?.closest('[data-node]').dataset.node||d.roots[0]?.id||'empty'
+          })
+          return
+        }
+        if(e.key!=='Enter'||(e.ctrlKey&&e.altKey)||(!e.ctrlKey&&!e.altKey&&!editor)||(e.altKey&&!id))return
         e.preventDefault();e.stopPropagation()
-        if(!e.repeat)add(e.altKey?id:null)
+        if(!e.repeat)add(e.ctrlKey?null:id,!e.ctrlKey&&!e.altKey)
       }
       function end(){drag.current=null;setDrop(null)}
       function place(e,n,commit){
