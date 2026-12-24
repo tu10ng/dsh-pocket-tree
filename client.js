@@ -41,9 +41,17 @@ window.__ModuleLoader__.load({
       .pt-row {min-width:145px;padding:4px 3px;align-items:flex-start}
       .pt-row:hover,.pt-row:focus-within {background:var(--soft)}
       .pt-row:focus-within:before {content:'';position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--blue)}
-      .pt-row textarea {display:block;flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;outline:none;box-shadow:none;color:inherit;background:transparent;font:inherit;line-height:1.45;padding:1px 2px;margin:0;overflow:hidden;field-sizing:content;min-height:22px;user-select:text}
+      .pt-text {display:grid;flex:1;min-width:0;grid-template-columns:minmax(0,1fr);user-select:text}
+      .pt-text textarea,.pt-selection {grid-area:1/1;width:100%;min-width:0;box-sizing:border-box;resize:none;border:0;outline:none;box-shadow:none;color:inherit;background:transparent;font:inherit;line-height:1.45;padding:1px 2px;margin:0;overflow:hidden;field-sizing:content;min-height:22px;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+      .pt-selection {display:none}
+      .pt-scroll.pt-selecting .pt-selection {display:block}
+      .pt-scroll.pt-selecting textarea {opacity:0;pointer-events:none}
+      .pt-scroll.pt-selected textarea {pointer-events:auto;z-index:1}
+      .pt-scroll.pt-selected .pt-selection {pointer-events:none}
+      .pt-scroll {outline:none;user-select:text}
+      .pt-row button {user-select:none}
       .pt-row textarea::placeholder {color:var(--dsw-alias-label-caption,#999)}
-      .pt-row.done textarea:not(:focus) {text-decoration:line-through}
+      .pt-row.done textarea:not(:focus),.pt-row.done .pt-selection {text-decoration:line-through}
       .pt-dot:after {content:'';width:6px;height:6px;box-sizing:border-box;background:var(--blue);border-radius:50%}
       .done .pt-dot:after {background:#24c46b}
       .pocket-tree .pt-grip {cursor:grab;color:var(--dsw-alias-label-caption,#9298a0)}
@@ -93,7 +101,109 @@ window.__ModuleLoader__.load({
         const obs=new ResizeObserver(resize)
         obs.observe(el); return ()=>obs.disconnect()
       },[node.text])
-      return h('textarea',{ref,rows:1,value:node.text,placeholder:'输入任务…','aria-label':'任务内容',onChange:e=>edit(node.id,e.target.value)})
+      return h('div',{className:'pt-text'},
+        h('textarea',{ref,rows:1,value:node.text,placeholder:'输入任务…','aria-label':'任务内容',onChange:e=>edit(node.id,e.target.value)}),
+        h('span',{className:'pt-selection','aria-hidden':true},node.text))
+    }
+    // Textareas have separate selections. Only switch to the shared text layer
+    // when a drag leaves its starting editor; ordinary editing stays native.
+    function useTextSelection(root,data){
+      useLayoutEffect(()=>{
+        const area=root.current.querySelector('.pt-scroll')
+        if(!area)return
+        const doc=area.ownerDocument, selection=doc.getSelection()
+        let start,anchor,frame,point
+        function stop(){
+          cancelAnimationFrame(frame)
+          if(anchor)area.classList.add('pt-selected')
+          start=anchor=null
+          doc.removeEventListener('mousemove',move,true)
+          doc.removeEventListener('mouseup',stop,true)
+          window.removeEventListener('blur',stop)
+        }
+        function clear(e){
+          if(e?.type==='focusout'&&!area.classList.contains('pt-selected'))return
+          stop()
+          if(!area.classList.contains('pt-selecting'))return
+          if(area.contains(selection.anchorNode))selection.removeAllRanges()
+          area.classList.remove('pt-selecting','pt-selected')
+        }
+        function down(e){
+          if(e.button!==0)return
+          clear()
+          if(e.target.tagName!=='TEXTAREA'||e.detail>1||e.shiftKey)return
+          const input=e.target, rect=input.getBoundingClientRect()
+          start={input,x:e.clientX-rect.left,y:e.clientY-rect.top}
+          doc.addEventListener('mousemove',move,true)
+          doc.addEventListener('mouseup',stop,true)
+          window.addEventListener('blur',stop)
+        }
+        function hit(span,x,y){
+          const r=span.getBoundingClientRect()
+          if(y<r.top)return [span,0]
+          if(y>r.bottom)return [span,span.childNodes.length]
+          const px=Math.max(r.left+2,Math.min(x,r.right-2))
+          const pos=doc.caretPositionFromPoint?.(px,y)
+          const range=pos?null:doc.caretRangeFromPoint?.(px,y)
+          const node=pos?.offsetNode||range?.startContainer
+          if(node&&span.contains(node))return [node,pos?.offset??range.startOffset]
+          return [span,x<=r.left?0:span.childNodes.length]
+        }
+        function update(){
+          const {clientX:x,clientY:y}=point,rect=area.getBoundingClientRect()
+          const dy=y<rect.top? -12:y>rect.bottom?12:0
+          if(dy){
+            const before=area.scrollTop
+            area.scrollTop+=dy
+            if(area.scrollTop!==before)frame=requestAnimationFrame(update)
+          }
+          const spans=area.querySelectorAll('.pt-selection')
+          let lo=0,hi=spans.length-1
+          while(lo<hi){
+            const mid=(lo+hi)>>1
+            if(spans[mid].getBoundingClientRect().bottom+4<y)lo=mid+1
+            else hi=mid
+          }
+          selection.setBaseAndExtent(...anchor,...hit(spans[lo],x,y))
+        }
+        function move(e){
+          if(!(e.buttons&1))return stop()
+          if(!anchor){
+            const r=start.input.getBoundingClientRect()
+            if(e.clientY>=r.top-4&&e.clientY<=r.bottom+4)return
+            area.classList.add('pt-selecting')
+            area.focus({preventScroll:true})
+            anchor=hit(start.input.nextElementSibling,r.left+start.x,r.top+start.y)
+          }
+          e.preventDefault()
+          point=e;cancelAnimationFrame(frame);update()
+        }
+        function copy(e){
+          if(!area.classList.contains('pt-selecting')||selection.isCollapsed||!area.contains(selection.anchorNode)||!area.contains(selection.focusNode))return
+          const range=selection.getRangeAt(0),lines=[]
+          for(const span of area.querySelectorAll('.pt-selection')){
+            if(!range.intersectsNode(span))continue
+            const part=range.cloneRange()
+            if(!span.contains(range.startContainer))part.setStart(span,0)
+            if(!span.contains(range.endContainer))part.setEnd(span,span.childNodes.length)
+            lines.push(part.toString())
+          }
+          e.clipboardData.setData('text/plain',lines.join('\n'))
+          e.preventDefault();e.stopPropagation()
+        }
+        function key(e){if(e.key==='Escape'||e.key==='Tab')clear()}
+        area.addEventListener('mousedown',down,true)
+        area.addEventListener('copy',copy)
+        area.addEventListener('keydown',key)
+        area.addEventListener('focusout',clear)
+        return ()=>{
+          clear()
+          area.removeEventListener('mousedown',down,true)
+          area.removeEventListener('copy',copy)
+          area.removeEventListener('keydown',key)
+          area.removeEventListener('focusout',clear)
+        }
+      },[root,data])
     }
     function Tree() {
       const [data,setData]=useState(read)
@@ -112,6 +222,7 @@ window.__ModuleLoader__.load({
         input?.setSelectionRange?.(input.value.length,input.value.length)
         input?.scrollIntoView({block:'nearest'});focus.current=null
       },[data])
+      useTextSelection(root,data)
       const fontSize=useFontSize(root)
       if (!data) return h('div',{ref:root,className:'pocket-tree',role:'alert'},'无法读取本地任务树，未覆盖原数据。')
       function change(fn) {
@@ -207,7 +318,7 @@ window.__ModuleLoader__.load({
       return h('section',{ref:root,style:{fontSize},className:'pocket-tree',onMouseDown:cancelBlank,onKeyDown:keyDown,'aria-label':'任务树'},
         h('header',null,icon('tree'),'任务树',button('新建顶层任务 · Ctrl+Enter','plus',()=>add())),
         error&&h('div',{role:'alert'},'本地保存失败，请勿刷新页面。'),
-        h('div',{className:'pt-scroll'},data.roots.length?data.roots.map(row):h('button',{className:'pt-empty',type:'button',onClick:()=>add()},icon('plus'),'添加第一项')))
+        h('div',{className:'pt-scroll',tabIndex:-1},data.roots.length?data.roots.map(row):h('button',{className:'pt-empty',type:'button',onClick:()=>add()},icon('plus'),'添加第一项')))
     }
     return {inject:['slots'],apply(ctx){
       ctx.effect(()=>{
