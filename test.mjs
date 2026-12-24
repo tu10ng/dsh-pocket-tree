@@ -87,5 +87,19 @@ try {
   assert.equal(await size(),'17px')
   assert.deepEqual(await values(),['项目 A\n详情','任务二']);assert.deepEqual(errors,[])
   assert.ok((await page.locator('.pocket-tree').boundingBox()).width>=280)
-  console.log('PASS: sidebar, entry, multiline, local shortcuts, persistence, fold, status, drag, cycle guard, subtree deletion')
+  await inputs.last().press('Alt+Enter');await page.keyboard.insertText('已完成子项')
+  await page.locator('.pt-dot').last().click();await page.locator('.pt-grip').first().click()
+  for(const title of ['B','C','D','E']){
+    await inputs.last().press('Control+Enter');await page.keyboard.insertText(title)
+    if(title==='C'||title==='E')await page.locator('.pt-dot').last().click()
+  }
+  const parent='项目 A\n详情'
+  assert.deepEqual(await values(),[parent,'B','C','D','E'])
+  const sort=page.getByRole('button',{name:'未完成置底'})
+  await sort.click();await sort.click();await load();await rows.first().waitFor()
+  assert.deepEqual(await values(),[parent,'C','E','B','D'])
+  await page.locator('.pt-grip').first().click()
+  assert.deepEqual(await values(),[parent,'已完成子项','任务二','C','E','B','D'])
+  assert.deepEqual(errors,[])
+  console.log('PASS: sidebar, entry, multiline, local shortcuts, persistence, fold, status, drag, cycle guard, subtree deletion, stable sorting')
 }finally{await browser.close()}

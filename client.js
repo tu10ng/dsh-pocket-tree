@@ -35,7 +35,8 @@ window.__ModuleLoader__.load({
       .pocket-tree button:hover {background:var(--soft)}
       .pocket-tree header,.pt-row {display:flex;align-items:center;border-radius:5px;position:relative}
       .pocket-tree header {padding:8px 5px 12px;gap:8px;font-size:1.125em;font-weight:500}
-      .pocket-tree header button {margin-left:auto;width:28px;height:28px}
+      .pocket-tree header button {width:28px;height:28px}
+      .pocket-tree header .pt-sort {margin-left:auto;width:auto;padding:0 6px;font-size:14px}
       .pt-scroll {overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;padding-bottom:24px}
       .pt-group {margin-left:14px;border-left:1px solid var(--dsw-alias-border-l3,var(--soft));padding-left:17px}
       .pt-row {min-width:145px;padding:4px 3px;align-items:flex-start}
@@ -246,6 +247,10 @@ window.__ModuleLoader__.load({
       }
       function edit(id,text){change(d=>{find(d.roots,id).node.text=text})}
       function toggle(id,flag){change(d=>{const n=find(d.roots,id).node;n[flag]=!n[flag]})}
+      function unfinishedLast(list){
+        list.sort((a,b)=>Number(!!b.done)-Number(!!a.done))
+        for(const node of list)if(node.children.length)unfinishedLast(node.children)
+      }
       function remove(n){
         if ((n.text||n.children.length)&&!window.confirm(`删除「${n.text.slice(0,36)||'空白任务'}」${n.children.length?'及全部子项':''}？`)) return
         change(d=>{const {list,index}=find(d.roots,n.id);list.splice(index,1)})
@@ -316,7 +321,9 @@ window.__ModuleLoader__.load({
           kids&&!n.fold&&h('div',{className:'pt-group'},n.children.map(row)))
       }
       return h('section',{ref:root,style:{fontSize},className:'pocket-tree',onMouseDown:cancelBlank,onKeyDown:keyDown,'aria-label':'任务树'},
-        h('header',null,icon('tree'),'任务树',button('新建顶层任务 · Ctrl+Enter','plus',()=>add())),
+        h('header',null,icon('tree'),'任务树',
+          h('button',{type:'button',className:'pt-sort',title:'各层级分别排序，保留组内原顺序',onClick:()=>change(d=>unfinishedLast(d.roots))},'未完成置底'),
+          button('新建顶层任务 · Ctrl+Enter','plus',()=>add())),
         error&&h('div',{role:'alert'},'本地保存失败，请勿刷新页面。'),
         h('div',{className:'pt-scroll',tabIndex:-1},data.roots.length?data.roots.map(row):h('button',{className:'pt-empty',type:'button',onClick:()=>add()},icon('plus'),'添加第一项')))
     }
